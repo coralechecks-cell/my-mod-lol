@@ -49,32 +49,6 @@ public class ExampleMod implements ModInitializer {
 
     private void generateNearPlainsVillage(ServerWorld world) {
         BlockPos spawnPos = world.getSpawnPos();
-
-        Registry<Structure> structureRegistry = world.getRegistryManager().get(RegistryKeys.STRUCTURE);
-        RegistryEntry.Reference<Structure> plainsVillage = structureRegistry.entryOf(StructureKeys.VILLAGE_PLAINS);
-        RegistryEntryList<Structure> list = RegistryEntryList.of(plainsVillage);
-
-        Pair<BlockPos, RegistryEntry<Structure>> result = world.getChunkManager()
-                .getChunkGenerator()
-                .locateStructure(world, list, spawnPos, 100, false);
-
-        if (result == null) {
-            LOGGER.info("Равнинная деревня поблизости не найдена.");
-            return;
-        }
-
-        BlockPos villagePos = result.getFirst();
-        int centerX = villagePos.getX() + VILLAGE_OFFSET_X;
-        int centerZ = villagePos.getZ();
-
-        int targetY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, centerX, centerZ) - 1;
-        long seed = world.getSeed();
-
-        int totalRadius = HALF_SIZE + BORDER;
-        BlockPos.Mutable pos = new BlockPos.Mutable();
-
-        for (int x = centerX - totalRadius; x <= centerX + totalRadius; x++) {
-            for (int z = centerZ - totalRadius; z <= centerZ + totalRadius; z++) {
 package com.example;
 
 import com.mojang.datafixers.util.Pair;
@@ -279,6 +253,137 @@ public class ExampleMod implements ModInitializer {
             state.generated = nbt.getBoolean("generated");
             return state;
         }
+    }
+}
+
+
+        Registry<Structure> structureRegistry = world.getRegistryManager().get(RegistryKeys.STRUCTURE);
+        RegistryEntry.Reference<Structure> plainsVillage = structureRegistry.entryOf(StructureKeys.VILLAGE_PLAINS);
+        RegistryEntryList<Structure> list = RegistryEntryList.of(plainsVillage);
+
+        Pair<BlockPos, RegistryEntry<Structure>> result = world.getChunkManager()
+                .getChunkGenerator()
+                .locateStructure(world, list, spawnPos, 100, false);
+
+        if (result == null) {
+            LOGGER.info("Равнинная деревня поблизости не найдена.");
+            return;
+        }
+
+        BlockPos villagePos = result.getFirst();
+        int centerX = villagePos.getX() + VILLAGE_OFFSET_X;
+        int centerZ = villagePos.getZ();
+
+        int targetY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, centerX, centerZ) - 1;
+        long seed = world.getSeed();
+
+        int totalRadius = HALF_SIZE + BORDER;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        for (int x = centerX - totalRadius; x <= centerX + totalRadius; x++) {
+            for (int z = centerZ - totalRadius; z <= centerZ + totalRadius; z++) {
+package com.example;
+
+import com.mojang.datafixers.util.Pair;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.entry.RegistryEntryList;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.PersistentState;
+import net.minecraft.world.World;
+import net.minecraft.world.gen.structure.Structure;
+import net.minecraft.world.gen.structure.StructureKeys;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class ExampleMod implements ModInitializer {
+    public static final String MOD_ID = "modid";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    private static final int HALF_SIZE = 37;
+    private static final int BORDER = 14;
+    private static final int VILLAGE_OFFSET_X = 95;
+
+    @Override
+    public void onInitialize() {
+        ServerTickEvents.END_WORLD_TICK.register(world -> {
+            if (world.getRegistryKey() != World.OVERWORLD) return;
+
+            PlatformState state = world.getPersistentStateManager().getOrCreate(
+                    PlatformState.TYPE, "village_flat_platform"
+            );
+
+            if (!state.generated) {
+                state.generated = true;
+                state.markDirty();
+                generateNearPlainsVillage(world);
+            }
+        });
+    }
+
+    private void generateNearPlainsVillage(ServerWorld world) {
+        BlockPos spawnPos = world.getSpawnPos();
+
+        Registry<Structure> structureRegistry = world.getRegistryManager().get(RegistryKeys.STRUCTURE);
+        RegistryEntry.Reference<Structure> plainsVillage = structureRegistry.entryOf(StructureKeys.VILLAGE_PLAINS);
+        RegistryEntryList<Structure> list = RegistryEntryList.of(plainsVillage);
+
+        Pair<BlockPos, RegistryEntry<Structure>> result = world.getChunkManager()
+                .getChunkGenerator()
+                .locateStructure(world, list, spawnPos, 100, false);
+
+        if (result == null) {
+            LOGGER.info("Равнинная деревня поблизости не найдена.");
+            return;
+        }
+
+        BlockPos villagePos = result.getFirst();
+        int centerX = villagePos.getX() + VILLAGE_OFFSET_X;
+        int centerZ = villagePos.getZ();
+
+        // Принудительно прогружаем центральный чанк ДО замера высоты
+        world.getChunk(centerX >> 4, centerZ >> 4);
+        int targetY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, centerX, centerZ) - 1;
+        if (targetY < 63) {
+            targetY = 64;
+        }
+
+        long seed = world.getSeed();
+        int totalRadius = HALF_SIZE + BORDER;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        for (int x = centerX - totalRadius; x <= centerX + totalRadius; x++) {
+            for (int z = centerZ - totalRadius; z <= centerZ + totalRadius; z++) {
+                int dx = Math.max(0, Math.abs(x - centerX) - HALF_SIZE);
+                int dz = Math.max(0, Math.abs(z - centerZ) - HALF_SIZE);
+                double dist = Math.sqrt(dx * dx + dz * dz);
+
+                if (dist > BORDER) continue;
+
+                // Прогружаем чанк для каждого столба, чтобы получить реальную высоту рельефа
+                world.getChunk(x >> 4, z >> 4);
+                int naturalY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+                if (naturalY < 63) {
+                    naturalY = targetY;
+                }
+
+                int finalY;
+                if (dist == 0) {
+                    finalY = targetY;
+                } else {
+                    double t = dist / BORDER;
+     }
     }
 }
 
